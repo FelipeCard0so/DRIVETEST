@@ -1394,14 +1394,14 @@ def determinar_ponto_inicio(df_sheets, sheet=None, aba_atual_nome=None):
 # ============================================================
 
 _MAPA_COLUNAS = {
-    "SITE":        ["SITE", "SITES", "SITE_ID", "COD_SITE", "NOME_SITE", "CODIGO"],
+    "SITE":        ["SITE", "ID", "SITES", "SITE_ID", "COD_SITE", "NOME_SITE", "CODIGO"],
     "CIDADE":      ["CIDADE", "MUNICIPIO", "CITY", "LOCALIDADE"],
     "UF":          ["UF", "ESTADO", "STATE", "REGIONAL", "UF_SITE"],
     "LATITUDE":    ["LATITUDE", "LAT", "LATIT"],
     "LONGITUDE":   ["LONGITUDE", "LON", "LONG", "LONGIT"],
-    "FREQUENCIA":  ["FREQUENCIA", "FREQUÊNCIA", "FREQ", "FREQUENCIAS", "FREQUENCY"],
-    "VENDOR":      ["VENDOR", "EQUIPE_RF", "EMPRESA_RF", "FORNECEDOR", "INTEGRADOR_RF"],
-    "INTEGRADORA": ["INTEGRADORA", "DEMANDANTE", "CLIENTE", "OPERADORA"],
+    "FREQUENCIA":  ["FREQUENCIA", "FREQUÊNCIA", "FREQUENCIA (MHZ)", "FREQUÊNCIA (MHz)", "FREQ", "FREQUENCIAS", "FREQUENCY"],
+    "VENDOR":      ["VENDOR", "EQUIPE", "EQUIPE_RF", "EMPRESA_RF", "FORNECEDOR", "INTEGRADOR_RF"],
+    "INTEGRADORA": ["INTEGRADORA", "PROJECT CODE", "DEMANDANTE", "CLIENTE", "OPERADORA"],
     "TECNOLOGIA":  ["TECNOLOGIA", "TEC", "TECNOLOGIAS", "TECH", "TECHNOLOGY"],
 }
 
@@ -1431,9 +1431,23 @@ def _resolver_colunas(df_raw):
 
 def _limpar_uf(val):
     s = str(val).strip().upper()
+    s_sigla = remove_acentos(s)
+    estados = {
+        "ACRE": "AC", "ALAGOAS": "AL", "AMAPA": "AP", "AMAZONAS": "AM",
+        "BAHIA": "BA", "CEARA": "CE", "DISTRITO FEDERAL": "DF",
+        "ESPIRITO SANTO": "ES", "GOIAS": "GO", "MARANHAO": "MA",
+        "MATO GROSSO": "MT", "MATO GROSSO DO SUL": "MS", "MINAS GERAIS": "MG",
+        "PARA": "PA", "PARAIBA": "PB", "PARANA": "PR", "PERNAMBUCO": "PE",
+        "PIAUI": "PI", "RIO DE JANEIRO": "RJ", "RIO GRANDE DO NORTE": "RN",
+        "RIO GRANDE DO SUL": "RS", "RONDONIA": "RO", "RORAIMA": "RR",
+        "SANTA CATARINA": "SC", "SAO PAULO": "SP", "SERGIPE": "SE",
+        "TOCANTINS": "TO",
+    }
+    if s_sigla in estados:
+        return estados[s_sigla]
     if s in ("", "NAN", "NONE", "0") or not s.isalpha():
         return ""
-    return s if len(s) == 2 else ""
+    return s_sigla if len(s_sigla) == 2 else ""
 
 
 def _limpar_cidade(val):
@@ -1444,6 +1458,11 @@ def _limpar_cidade(val):
 def _formatar_site_robusto(site_raw):
     s = str(site_raw).strip().upper()
     s = re.sub(r"_[A-Z]$", "", s)
+    # Identificadores que já chegam no padrão XX-... devem ser preservados.
+    # Ex.: SR-ANGL01 não pode ser reduzido para SR-L01, pois isso gera
+    # colisões com outros sites e faz o drop_duplicates eliminar atividades.
+    if re.match(r"^[A-Z0-9]{2}-[A-Z0-9]+$", s):
+        return s
     if len(s) >= 5:
         return f"{s[:2]}-{s[-3:]}"
     return s
@@ -4961,20 +4980,15 @@ def main():
         input("\nPressione ENTER para sair...")
         return
 
-    if not BASE_4G_PATH.exists():
-        print(f"\n❌ Base_4G.xlsx não encontrado em:\n   {BASE_DIR}")
-        input("\nPressione ENTER para sair...")
-        return
-
     # ── Carregar token Mapbox ──────────────────────────────
     mapbox_token = carregar_mapbox_token()
     if not mapbox_token:
         print("   ⚠️  Mapa será gerado sem rotas reais (token Mapbox ausente).")
 
     # ── [1/7] Base 4G ─────────────────────────────────────
-    print("\n[1/7] Carregando Base 4G...")
-    df_base = carregar_base_4g()
-    print(f"   {len(df_base):,} registros.")
+    # Temporariamente desativada para o novo fluxo TIM.
+    print("\n[1/7] Consulta à Base 4G desativada temporariamente.")
+    df_base = None
 
     # ── [2/7] Google Sheets ───────────────────────────────
     print("\n[2/7] Conectando ao Google Sheets...")
