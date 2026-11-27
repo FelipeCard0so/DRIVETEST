@@ -1647,6 +1647,28 @@ def processar_felipe(df_raw, df_base=None):
     return processar_arquivo(df_raw, df_base=df_base)
 
 
+def alertar_coordenadas_duplicadas(df, origem=""):
+    """Exibe alerta sem alterar atividades que compartilham coordenadas."""
+    if df is None or df.empty or not {"SITE", "LAT", "LONG"}.issubset(df.columns):
+        return
+
+    validos = df[
+        df["LAT"].notna() & df["LONG"].notna()
+        & (df["LAT"] != 0) & (df["LONG"] != 0)
+    ]
+    grupos = validos.groupby(["LAT", "LONG"], dropna=False)
+    duplicados = [(coord, grupo) for coord, grupo in grupos if len(grupo) > 1]
+
+    if not duplicados:
+        return
+
+    sufixo = f" ({origem})" if origem else ""
+    print(f"   ⚠️ ALERTA: {len(duplicados)} grupo(s) de atividades possuem coordenadas repetidas{sufixo}.")
+    for (lat, lon), grupo in duplicados:
+        sites = ", ".join(str(site) for site in grupo["SITE"].tolist())
+        print(f"      Coordenadas {lat}, {lon}: {sites}")
+
+
 def encontrar_arquivos_novas():
     PASTA_NOVAS.mkdir(parents=True, exist_ok=True)
     arquivos = [
@@ -5036,6 +5058,7 @@ def main():
 
         if frames_novas:
             df_novas = pd.concat(frames_novas, ignore_index=True)
+            alertar_coordenadas_duplicadas(df_novas, "novas atividades")
             df_novas = df_novas.drop_duplicates(subset=["SITE"], keep="first")
             print(f"   Total: {len(df_novas)} novas atividades únicas.")
     else:
