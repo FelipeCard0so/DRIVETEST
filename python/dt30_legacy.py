@@ -1862,7 +1862,7 @@ def gerar_relatorio(df_atividades, df_base, out_dir):
             # Base 4G (de cima para baixo), sem ordenar PCI/AZIMUTH por número.
             matches = _filtrar_setores_relatorio(
                 _buscar_matches_relatorio(df_base, lat, lon, site)
-            )
+            ) if df_base is not None and not df_base.empty else pd.DataFrame()
             pci_linhas = _linhas_pci_relatorio(matches)
             # Cada site possui três setores físicos. Valores após o terceiro
             # são registros auxiliares e não devem entrar no relatório.
@@ -1870,9 +1870,9 @@ def gerar_relatorio(df_atividades, df_base, out_dir):
             az_str = "/".join(az_values)
             pci_str = "/".join(_valores_relatorio_em_ordem(matches, "PCI"))
 
-            if not pci_str:
+            if not pci_str and df_base is not None and not df_base.empty:
                 print(f"   ⚠️  PCI não encontrado para o site {site} ({cidade}) — confira manualmente.")
-            if not az_str:
+            if not az_str and df_base is not None and not df_base.empty:
                 print(f"   ⚠️  AZIMUTH não encontrado para o site {site} ({cidade}) — confira manualmente.")
 
             if not uf or uf in ("", "NAN", "NONE"):
@@ -5082,32 +5082,35 @@ def main():
         (df_pool_sheets["LAT"] != 0) & (df_pool_sheets["LONG"] != 0)
     ]
 
-    # Complementar UF e TEC via Base_4G para atividades do Sheets
-    for idx, row in df_pool_sheets.iterrows():
-        precisa_uf  = not str(row.get("UF",  "")).strip()
-        precisa_tec = not str(row.get("TEC", "")).strip()
-        if not (precisa_uf or precisa_tec):
-            continue
-        try:
-            matches = _buscar_na_base4g(df_base, row["LAT"], row["LONG"])
-            if matches.empty:
+    # Complementar UF e TEC via Base_4G somente quando a base estiver disponível.
+    # Quando a consulta está desativada, não percorremos cada atividade tentando
+    # consultar uma base vazia.
+    if df_base is not None and not df_base.empty:
+        for idx, row in df_pool_sheets.iterrows():
+            precisa_uf  = not str(row.get("UF",  "")).strip()
+            precisa_tec = not str(row.get("TEC", "")).strip()
+            if not (precisa_uf or precisa_tec):
                 continue
-            m = matches.iloc[0]
-            if precisa_uf and "[P]UF" in matches.columns:
-                val = str(m.get("[P]UF", "")).strip().upper()
-                if val and val not in ("", "NAN", "NONE") and len(val) == 2 and val.isalpha():
-                    df_pool_sheets.at[idx, "UF"] = val
-                    print(f"   ℹ️  {row['SITE']}: UF complementada via Base_4G: {val}")
-            if precisa_tec:
-                for col_tec in ("TEC", "TECNOLOGIA", "TECHNOLOGY"):
-                    if col_tec in matches.columns:
-                        val = normalizar_tec(str(m.get(col_tec, "")).strip())
-                        if val and val.upper() not in ("", "NAN", "NONE"):
-                            df_pool_sheets.at[idx, "TEC"] = val
-                            print(f"   ℹ️  {row['SITE']}: TEC complementada via Base_4G: {val}")
-                            break
-        except Exception:
-            pass
+            try:
+                matches = _buscar_na_base4g(df_base, row["LAT"], row["LONG"])
+                if matches.empty:
+                    continue
+                m = matches.iloc[0]
+                if precisa_uf and "[P]UF" in matches.columns:
+                    val = str(m.get("[P]UF", "")).strip().upper()
+                    if val and val not in ("", "NAN", "NONE") and len(val) == 2 and val.isalpha():
+                        df_pool_sheets.at[idx, "UF"] = val
+                        print(f"   ℹ️  {row['SITE']}: UF complementada via Base_4G: {val}")
+                if precisa_tec:
+                    for col_tec in ("TEC", "TECNOLOGIA", "TECHNOLOGY"):
+                        if col_tec in matches.columns:
+                            val = normalizar_tec(str(m.get(col_tec, "")).strip())
+                            if val and val.upper() not in ("", "NAN", "NONE"):
+                                df_pool_sheets.at[idx, "TEC"] = val
+                                print(f"   ℹ️  {row['SITE']}: TEC complementada via Base_4G: {val}")
+                                break
+            except Exception:
+                pass
 
     sites_originais = set(df_sheets["SITE"].str.upper())
     sites_no_pool   = set(df_pool_sheets["SITE"].str.upper())
